@@ -1,151 +1,42 @@
-# REQUIREMENTS — daylily-carrier-tracking
+# Python API and carrier coverage
 
-Implementation contract for the unified multi-carrier tracking library + CLI.
+This reference describes the published `daylily-carrier-tracking==1.0.0` package. The 0.5.x default-branch implementation has a different API and error model. [Release source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.0) · [0.5.x reference](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/0bb2e634ecd32d3bf1a659b4572ac876c2d01e00/REQUIREMENTS.md) · [Migration guide](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.0/docs/migration-1.0.md)
 
-## Goals
-- One Python package: `daylily_carrier_tracking`
-- One CLI entrypoint: `tday`
-- Input: a single tracking number (+ optional explicit carrier)
-- Output: **normalized ops-meta** (stable schema) + optional **raw** carrier payload
+## From scan to carrier
 
-FedEx is implemented. UPS + USPS are scaffolded and are the next implementations.
+```python
+from daylily_carrier_tracking import UnifiedTracker, recognize_tracking_number
 
-## Non-goals (for now)
-- No persistence layer (DB/cache service).
-- No bulk tracking (single tracking number per call/CLI invocation).
-- No attempt to fully normalize event/scan history across carriers (raw keeps fidelity).
-- No paid aggregator integrations unless explicitly added later.
+scan = "1Z5R89390357567127"  # UPS example from the bundled catalog
+match = recognize_tracking_number(scan)
+if match.status == "identified":
+    candidate = match.candidates[0]
+    print(candidate.carrier_id, candidate.tracking_number)
+    outcome = UnifiedTracker().track(scan, carrier=candidate.carrier_id)
+    print(outcome["status"], outcome["reason"])  # not_attempted lookup_unsupported
+```
 
-## Compatibility / constraints
-- Python: **3.10+**
-- Keep deps minimal: stdlib + existing deps (`requests`, `yaml_config_day`).
-- Tests must not do real network calls (mock `requests`).
-- Carrier auth/access patterns will change; isolate auth + HTTP per-carrier to minimize blast radius.
+`RecognitionResult.scan` retains the exact input. Each candidate has a stable `carrier_id`, a `display_name` and a `tracking_number` that can be `None`. Use `status` to decide whether to preselect a carrier. An `ambiguous` result can have a single candidate when the format is shared. An `unknown` result has no candidates. Keep the scan and the eventual carrier selection when a user overrides the suggestion.
 
-## Public API requirements
-All carriers must return the same shape from `.track(...)`:
+| Recognition group | Carrier IDs in 1.0.0 | Lookup in 1.0.0 |
+| --- | --- | --- |
+| FedEx | `fedex` | Supported when enabled and configured |
+| UPS and USPS | `ups`, `usps` | Unsupported. Each has CLI configuration scaffolding. |
+| Other named carriers | `amazon`, `canada_post`, `canpar`, `dhl`, `dpd`, `gofo`, `landmark`, `lasership`, `old_dominion`, `ontrac`, `purolator`, `speedee`, `yodel`, `yunexpress` | Unsupported for every ID listed |
+| S10 postal issuer hints | `usps` for US, `canada_post` for CA, `postal_<country code>` in lower case for other listed issuers | The country suffix identifies the issuing authority. It cannot select a delivery provider by itself. |
 
-- `carrier`: `"fedex" | "ups" | "usps"`
-- `tracking_number`: `str`
-- `source`: `dict`
-  - `api`: string identifier (ex: `"fedex.track.v1"`)
-  - `endpoint`: URL used
-  - `timestamp_utc`: ISO-8601 UTC timestamp
-- `ops_meta`: dict (mandatory keys below; always present)
-- `raw`: optional carrier response JSON (present when `include_raw=True`)
+Long labels may carry a shorter provider query number. The decoder extracts it from supported FedEx and DPD labels and removes routing ZIP fields from applicable USPS labels. Preserve leading zeros. When multiple interpretations give different query numbers for the same carrier, the candidate's query number is `None`. [Packaged format catalog](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.0/daylily_carrier_tracking/data/couriers) · [Recognition implementation](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.0/daylily_carrier_tracking/recognition.py)
 
-### ops-meta schema (mandatory)
-`ops_meta` must always include these keys (even when unknown):
-- `Pickup_dt`
-- `Delivery_dt`
-- `Tender_dt`
-- `Ship_dt`
-- `Transit_Time_sec`
-- `Delivery_Status`
-- `Origin_state`
-- `Destination_state`
-- `Destination_city`
-- `Origin_city`
-- `Delivery_weekday`
-- `Ship_weekday`
-- `Origin_state_alt`
-- `Destination_state_alt`
+## From carrier selection to shipment details
 
-Defaults / missing conventions:
-- Use `default_ops_meta()` as the baseline.
-- Unknown string: `"na"` or empty string (match existing FedEx behavior).
-- Unknown numeric: `-1`.
+`UnifiedTracker().track(scan, carrier="auto")` requires a unique identified match to select a carrier automatically. Pass the operator's carrier ID for explicit selection. The tracker uses a matching candidate's decoded number when available. A default Python tracker leaves FedEx disabled. Supply `UnifiedTracker(fedex_config=settings)` with an explicit mapping, or pass `fedex_enabled=True` to load the configured profile when needed. The CLI's `track` command enables the configured FedEx path.
 
-### Error handling contract
-- NOTFOUND / invalid tracking number: must **not crash**.
-  - Return default ops-meta.
-  - Include enough detail in `raw` (when available) to debug.
-- Unimplemented carriers: library raises `NotImplementedError`; CLI exits **2**.
-- Auth/network errors: raise an informative exception in library (preferred); CLI prints to stderr + non-zero exit.
+For the Track route, supply `oauth_url` (or `api_url`), `client_id`, `client_secret` and `track_url`. For the explicitly selected Ship route, supply `ship_track_url`. A lookup uses one route. `track_ops_meta()` on the unified tracker returns the same outcome envelope as `track(..., include_raw=False)`.
 
-## CLI requirements
-Single console script: `tday`.
+| Outcome | CLI exit | What the caller receives |
+| --- | --- | --- |
+| `succeeded` | 0 | Normalized `ops_meta`, request provenance in `source` and the raw response if requested. |
+| `not_attempted` | 2 | A reason, such as `carrier_ambiguous`, `lookup_unsupported`, `lookup_disabled` or `configuration_error`. No shipment observations. |
+| `failed` | 1 | A provider or response failure, such as `authentication_failed`, `not_found`, `provider_timeout` or `invalid_response`, plus a message. |
 
-Global flags:
-- `--pretty`: pretty-print JSON.
-
-Subcommands (current contract):
-- `tday fedex <TN> [--api-preference auto|track|ship] [--no-raw]`
-- `tday track <TN> [--carrier auto|fedex|ups|usps] [--no-raw]`
-- `tday ups <TN> [--no-raw]` (until implemented: exit 2)
-- `tday usps <TN> [--no-raw]` (until implemented: exit 2)
-
-Output:
-- JSON to stdout.
-- Errors to stderr.
-
-## Configuration & secrets
-### Primary mechanism: centralized YAML config
-Trackers should load credentials from `~/.config/daylily-carrier-tracking/<proj>_<env>.yaml` when `config` is not provided.
-
-Backward compatibility:
-- If the centralized file is missing, trackers may fall back to `yaml_config_day`'s legacy behavior.
-
-FedEx current config keys (required/used by implementation):
-- `client_id`
-- `client_secret`
-- `oauth_url` **or** `api_url` (either name accepted)
-Optional overrides:
-- `track_url`
-- `ship_track_url`
-
-File convention:
-- `~/.config/daylily-carrier-tracking/<proj>_<env>.yaml` (example: `~/.config/daylily-carrier-tracking/fedex_prod.yaml`)
-
-### Override mechanism: `config: dict`
-All trackers must accept `config: dict | None` so callers/tests can bypass `yaml_config_day`.
-
-## Carrier-specific implementation requirements
-
-### FedEx (implemented)
-Must continue to support:
-- OAuth2 client-credentials
-- Token caching + proactive refresh
-- Track API v1 + optional Ship fallback
-- `api_preference`: `auto | track | ship` with `auto` doing Track then Ship on NOTFOUND (if configured)
-
-### UPS (to implement)
-Create `daylily_carrier_tracking/ups_tracker.py` with an `UpsTracker` analogous to `FedexTracker`.
-
-Requirements:
-- OAuth2 client-credentials
-- Cached token with expiry; refresh before expiry
-- Tracking endpoint + version captured in `source.api`
-- Normalization best-effort into ops-meta
-
-Deliverables:
-- UPS routing in `UnifiedTracker`
-- CLI parity (`ups` subcommand + `track --carrier ups`)
-- Unit tests (mocked HTTP): happy path, NOTFOUND defaults, token refresh path
-
-### USPS (to implement)
-Create `daylily_carrier_tracking/usps_tracker.py` with a `UspsTracker` analogous to `FedexTracker`.
-
-Auth decision is variable (legacy Web Tools vs newer APIs). Requirements regardless:
-- Isolate auth mechanism behind a provider object
-- Normalize best-effort into ops-meta
-- Tests (mocked HTTP): happy path, NOTFOUND defaults, auth failure
-
-## Internal architecture requirements
-- Keep each carrier in its own module:
-  - token provider (if applicable)
-  - request builder + HTTP wrapper
-  - response normalizer
-- Centralize per-carrier NOTFOUND detection in one function.
-- Python 3.10 datetime parsing must handle trailing `Z` (convert to `+00:00` before `fromisoformat`).
-
-## Testing
-- `unittest` + `unittest.mock`
-- No real network calls
-- Run: `python -m unittest discover -s tests`
-
-## Definition of Done (per carrier)
-- `UnifiedTracker.track(..., carrier="<carrier>")` works under mocked tests
-- CLI prints valid JSON with the normalized shape
-- NOTFOUND returns defaults (no crash)
-- Token refresh is covered by tests (where applicable)
+Every outcome carries `status`, `reason`, `message`, `carrier` and `tracking_number`. For consumers that own their FedEx network transport, `normalize_fedex_track_ops_meta(raw)` maps an existing response to the library's operational metadata. The calling application owns persistence, timestamps for its observations and any receiving workflow. [Full release API and metadata fields](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.0/REQUIREMENTS.md) · [Unified lookup implementation](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.0/daylily_carrier_tracking/unified_tracker.py)
