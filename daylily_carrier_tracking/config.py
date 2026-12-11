@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Dict, Optional
 
 
@@ -51,5 +52,13 @@ def write_yaml_mapping(path: Path, mapping: Dict[str, Any]) -> None:
     content = yaml.safe_dump(mapping, sort_keys=True, default_flow_style=False)
     if not content.startswith("---"):
         content = "---\n" + content
-    path.write_text(content, encoding="utf-8")
+    # The replacement inherits the private permissions of the temporary file.
+    output = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            output.write(content)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 

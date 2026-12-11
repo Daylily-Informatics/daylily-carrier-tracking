@@ -100,7 +100,7 @@ _tday_complete() {
       opts="$global_opts --env --path --skip-validate"
       ;;
     track)
-      opts="$global_opts --carrier --no-raw --api-preference"
+      opts="$global_opts --carrier --no-raw --api-preference --env --config-path --env --config-path"
       ;;
     doctor)
       opts="$global_opts --all --carrier --env --config-path --no-network --tracking-number --json"

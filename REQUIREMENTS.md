@@ -1,6 +1,6 @@
 # Python API and carrier coverage
 
-The `1.0.1` Git tag and the `1.0.0` PyPI distribution expose the same Python API. Import from `daylily_carrier_tracking` on Python 3.10 or later. The quickstart covers both installation paths. [Quickstart](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/README.md#install) · [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/docs/migration-1.0.md)
+This reference describes the source checkout. The `1.0.1` Git tag and the `1.0.0` PyPI distribution predate the UPS adapter. Import from `daylily_carrier_tracking` on Python 3.10 or later. The quickstart covers both installation paths. [Quickstart](README.md#install) · [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/docs/migration-1.0.md)
 
 ## Offline recognition
 
@@ -28,13 +28,14 @@ The package loads its courier definitions and their MIT license locally. The cat
 | Recognition group | Carrier IDs | Live lookup |
 | --- | --- | --- |
 | FedEx | `fedex` | Supported when enabled and configured |
-| UPS and USPS | `ups`, `usps` | Unsupported. Each has CLI configuration scaffolding. |
+| UPS | `ups` | Direct UPS Track API when enabled and configured |
+| USPS | `usps` | CLI configuration scaffold only |
 | Other named carriers | `amazon`, `canada_post`, `canpar`, `dhl`, `dpd`, `gofo`, `landmark`, `lasership`, `old_dominion`, `ontrac`, `purolator`, `speedee`, `yodel`, `yunexpress` | Unsupported for every ID listed |
 | S10 postal issuer hints | `usps` for US, `canada_post` for CA, `postal_<country code>` in lower case for other listed issuers | The country suffix identifies the issuing authority. It cannot select a delivery provider by itself. |
 
 The matcher can extract the FedEx query number from ASTRA and supported long Ground/Express labels, remove supported USPS routing ZIP fields, and extract the parcel number from a DPD 28-character label. For example, FedEx ASTRA label `32971514560102447849175802862014` yields query number `784917580286`. Leading zeros within an identifier remain significant. Matching operates on a working copy, with Code 128/GS1-128 `]C0` and `]C1` scanner prefixes and ASCII presentation spacing recognized. Unknown input remains available verbatim.
 
-For example, the UPS catalog number below has a unique carrier match. The public lookup reports that UPS live tracking is unsupported.
+For example, the UPS catalog number below has a unique carrier match. The default Python client recognizes it with live tracking disabled.
 
 ```python
 from daylily_carrier_tracking import UnifiedTracker, recognize_tracking_number
@@ -45,14 +46,15 @@ if match.status == "identified":
     candidate = match.candidates[0]
     print(candidate.carrier_id, candidate.tracking_number)
     outcome = UnifiedTracker().track(scan, carrier=candidate.carrier_id)
-    print(outcome["status"], outcome["reason"])  # not_attempted lookup_unsupported
+    print(outcome["status"], outcome["reason"])  # not_attempted lookup_disabled
 ```
 
 ## Unified lookup
 
 ```python
 UnifiedTracker(fedex_config_proj_name="fedex", fedex_config_proj_env="prod",
-               fedex_config=None, *, fedex_enabled=None)
+               fedex_config=None, *, fedex_enabled=None,
+               ups_config=None, ups_enabled=None, ups_config_proj_env="prod")
 tracker.track(scan, carrier="auto", include_raw=True, *, api_preference="track")
 tracker.track_ops_meta(scan, carrier="auto", *, api_preference="track")
 ```
@@ -63,11 +65,19 @@ Use `carrier="auto"` for an identified candidate, `carrier="unknown"` to retain 
 
 | Outcome | Contents and interpretation |
 | --- | --- |
-| `succeeded` | FedEx returned a usable single-package result. `carrier`, `tracking_number`, `message` and `reason=None` accompany `ops_meta`, `source` and optionally `raw`. |
+| `succeeded` | The configured carrier returned a matching package. `carrier`, `tracking_number`, `message` and `reason=None` accompany `ops_meta`, `source` and optionally `raw`. |
 | `not_attempted` | The library skipped the lookup. Reasons are `carrier_unknown`, `carrier_ambiguous`, `lookup_unsupported`, `lookup_disabled`, `configuration_error`, `empty_tracking_number` and `query_number_unavailable`. |
 | `failed` | A provider operation failed. Reasons are `authentication_failed`, `not_found`, `provider_error`, `provider_timeout`, `provider_unreachable` and `invalid_response`. The message is suitable for an operator-facing note. |
 
 Each outcome carries `status`, `reason`, `message`, `carrier` and `tracking_number`. The carrier can be `None` for unresolved input. A skipped lookup or failure has no shipment observations. `track_ops_meta()` returns the same outcome envelope and omits the raw carrier payload. A consumer that allows receiving to continue after a provider failure can persist its Package independently and record a note from the failed outcome.
+
+### UPS tracking and delivery proof
+
+Pass `ups_config=profile` or opt into the named UPS profile with `ups_enabled=True`. Set `ups_enabled=False` to keep that provider offline. The profile requires `client_id`, `client_secret`, `oauth_url` and `track_url`. Use the complete OAuth token URL and the Track details URL ending in `/track/v1/details`. `UpsTracker(config=profile)` uses those same fields directly.
+
+`track()` returns matched Package `observations`, the existing `ops_meta` summary and `source`. Returned fields can include status, activities and their reported times, service, account relationships, references, the delivery recipient and delivery estimates. A date-only delivery keeps date precision. A local delivery time without a zone stays local. UPS returns additional details according to its rights for the individual shipment. A missing account relationship does not identify who bought the label. The optional `raw` result is scoped to the matched package and omits proof file contents.
+
+For a deliberate staff request, `UpsTracker(config=profile).delivery_proof(number, kind)` returns bytes for `signature`, `photo` or `document` when supplied by UPS. The application determines whether the provider permits storing that file. Direct callers may catch `UpsConfigurationError` or `UpsLookupError`. UPS can return `access_denied`, `rate_limited`, `identity_conflict`, `invalid_tracking_number` or `proof_unavailable` in addition to the common provider errors. [UPS Track API](https://github.com/UPS-API/api-documentation/blob/main/Tracking.yaml)
 
 ### Successful FedEx observations
 
@@ -88,4 +98,4 @@ Missing legacy metadata fields can contain empty strings, `na` or a numeric sent
 - Direct callers can catch `FedexConfigurationError` or `FedexLookupError`. The latter exposes a stable `reason`. `UnifiedTracker` translates these into the outcomes above.
 - `default_ops_meta()` constructs the legacy blank metadata mapping. `normalize_fedex_track_ops_meta(raw)` remains available for callers that already own the FedEx transport. These helpers do not perform a lookup.
 
-For a CLI lookup, exit 0 corresponds to `succeeded`, exit 2 to `not_attempted` and exit 1 to `failed`. [Unified lookup source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/daylily_carrier_tracking/unified_tracker.py) · [CLI guide](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/README.md#cli-reference)
+For a CLI lookup, exit 0 corresponds to `succeeded`, exit 2 to `not_attempted` and exit 1 to `failed`. [Unified lookup source](daylily_carrier_tracking/unified_tracker.py) · [CLI guide](README.md#cli-reference)
