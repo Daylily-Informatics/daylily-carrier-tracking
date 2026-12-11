@@ -1,28 +1,35 @@
-# Diagnose carrier configuration with tday doctor
+# Diagnose a carrier profile with tday
 
-Use `tday recognize` when you only need to identify a barcode. Use `tday doctor` to inspect the carrier selection, configuration and, when requested, provider access. Add `--json` for the version 2 machine-readable report.
+`tday doctor --json` emits report version 2 in the `1.0.1` Git release and `1.0.0` PyPI package. The older 0.5.x CLI emitted version 1. [Current CLI](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/daylily_carrier_tracking/cli.py) · [0.5.x diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/0bb2e634ecd32d3bf1a659b4572ac876c2d01e00/docs/doctor-examples.md)
 
-## Offline examples
+## Identify a label offline
 
 ```sh
-tday recognize '0000-NORTH-7' --pretty
-tday doctor --tracking-number '0000-NORTH-7' --no-network --json
-tday doctor --tracking-number 'RB123456785GB' --no-network --json
+tday recognize 1Z5R89390357567127 --pretty
+tday doctor --tracking-number 1Z5R89390357567127 --no-network --json
+```
+
+The first command reports an identified UPS candidate and exits 0. The second selects UPS automatically, reports that the carrier has no live lookup provider and exits 2. Both commands stay offline. For an ambiguous or unknown label, doctor leaves the effective carrier unset.
+
+## Inspect a configured profile
+
+```sh
 tday doctor --carrier fedex --env prod --no-network --json
+tday doctor --carrier ups --env prod --no-network --json
+tday doctor --carrier usps --env prod --no-network --json
 ```
 
-Both scans are valid inputs to the recognition command, which exits 0. For the unfamiliar scan, the doctor report contains `recognition.status="unknown"`. For the S10 postal scan the status is `ambiguous`. In both cases the detected and effective carrier are null, configuration is not loaded, and doctor exits 2 because it cannot select a provider to diagnose. The explicit FedEx example inspects the production profile locally. With `--no-network`, no OAuth or carrier request is made.
+Explicit UPS and USPS diagnostics inspect local credential fields. They can exit 0 with `network.implemented=false`. The `configure ups` and `configure usps` commands write placeholder profiles and exit 2. Supplying credentials does not enable a live adapter in this release.
 
-## FedEx OAuth and lookup
+`tday doctor --all --no-network --json` summarizes FedEx, UPS and USPS. Read per-carrier codes under `summary.by_carrier`. When a scan is supplied to the aggregate, only its uniquely matched carrier receives it. Use a separate invocation to inspect a single profile with `--config-path`.
+
+## Interpret a live FedEx result
 
 ```sh
-tday doctor --carrier fedex --env prod --json
-tday doctor --carrier fedex --tracking-number "$TRACKING_NUMBER" --json
+tday doctor --carrier fedex --env prod --tracking-number "$TRACKING_NUMBER" --json
 ```
 
-The first command requests an OAuth token using the selected configuration. The second performs a live FedEx lookup for the supplied number and includes the outcome at `network.track.response`. On success, `tracking.normalized` contains the FedEx metadata. On a failed tracking call the outcome includes the provider reason and operator-safe message. Use a tracking number for which you intend to make a live request.
-
-With no carrier argument, a supplied tracking number selects automatic detection. With neither a carrier nor a tracking number the default diagnostic is FedEx. Use `--config-path` to specify a single profile explicitly.
+With a number, the FedEx diagnostic performs a lookup and reports the outcome at `network.track.response`. Without a number, a network-enabled FedEx diagnostic requests an OAuth token.
 
 ## Read the report
 
@@ -35,8 +42,6 @@ With no carrier argument, a supplied tracking number selects automatic detection
 | `network` | Whether network operations were requested and implemented, and any results of OAuth or tracking. |
 | `tracking` | Supplied number and normalized observations when the lookup succeeds. |
 
-Explicit UPS/USPS diagnostics can inspect their existing configuration fields. Live lookup coverage in 1.0.0 is FedEx only. For an aggregate configuration report, use `tday doctor --all --no-network --json`. The aggregate includes per-carrier exit codes under `summary.by_carrier`. With a scan, it attaches that scan only to the uniquely matched carrier's diagnostic. A single `--config-path` is incompatible with `--all`.
-
 | Doctor exit code | Meaning |
 | --- | --- |
 | 0 | The selected checks completed successfully. |
@@ -44,4 +49,4 @@ Explicit UPS/USPS diagnostics can inspect their existing configuration fields. L
 | 3 | FedEx authentication failed. |
 | 4 | FedEx tracking failed after selection. |
 
-The aggregate returns the highest-priority exit code across its reports. For the separate `tday track` exit codes and migration notes, see the [CLI guide](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.0/README.md#cli).
+Aggregate diagnostics return the highest-priority result across the three carriers, in the order 4, 3, 2, 0. The separate `tday track` command exits 0 for a successful lookup, 2 for a skipped one and 1 for a failed one. [CLI reference](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/README.md#cli-reference)
