@@ -1,6 +1,6 @@
 # Python API and carrier coverage
 
-This reference describes the source checkout. The `1.0.1` Git tag and the `1.0.0` PyPI distribution predate the UPS adapter. Import from `daylily_carrier_tracking` on Python 3.10 or later. The quickstart covers both installation paths. [Quickstart](README.md#install) · [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/docs/migration-1.0.md)
+Version `1.0.2` exposes offline label recognition and the FedEx and UPS clients through `daylily_carrier_tracking`. Use Python 3.10 or later. The quickstart covers installation from PyPI or the Git tag. [Quickstart](README.md#install) · [Migration from 0.5.1](docs/migration-1.0.md)
 
 ## Offline recognition
 
@@ -23,7 +23,7 @@ Both types are frozen dataclasses. Use `dataclasses.asdict(result)` and `json.du
 
 ### Catalog and query numbers
 
-The package loads its courier definitions and their MIT license locally. The catalog covers 17 named carriers and international S10 postal labels. A format match identifies a candidate. Confirming shipment status requires an eligible live provider. [Packaged catalog](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.1/daylily_carrier_tracking/data/couriers) · [Upstream catalog v2.0.0](https://github.com/jkeen/tracking_number_data/tree/v2.0.0)
+The package loads its courier definitions and their MIT license locally. The catalog covers 17 named carriers and international S10 postal labels. A format match identifies a candidate. Confirming shipment status requires an eligible live provider. [Packaged catalog](daylily_carrier_tracking/data/couriers) · [Upstream catalog v2.0.0](https://github.com/jkeen/tracking_number_data/tree/v2.0.0)
 
 | Recognition group | Carrier IDs | Live lookup |
 | --- | --- | --- |

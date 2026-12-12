@@ -4,21 +4,21 @@ Daylily Carrier Tracking recognizes shipping labels locally and retrieves live s
 
 ## Install
 
-Use Python 3.10 or later. Git tag `1.0.1` brings the released carrier code and updated documentation together on `main`. It has the same runtime code as the `1.0.0` wheel. [Tagged source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.1) · [Published wheel](https://pypi.org/project/daylily-carrier-tracking/1.0.0/)
+Use Python 3.10 or later. Version `1.0.2` adds the UPS Track API to the Python library and the `tday` CLI. Live UPS requests require an app with UPS tracking access. [PyPI release](https://pypi.org/project/daylily-carrier-tracking/1.0.2/) · [Tagged source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.2)
 
-To install the exact Git release, run
-
-```sh
-python -m pip install 'daylily-carrier-tracking @ git+https://github.com/Daylily-Informatics/daylily-carrier-tracking.git@1.0.1'
-```
-
-To install the published package from PyPI, run
+To install from PyPI, run
 
 ```sh
-python -m pip install 'daylily-carrier-tracking==1.0.0'
+python -m pip install 'daylily-carrier-tracking==1.0.2'
 ```
 
-The published versions above support live FedEx tracking. The UPS adapter described below requires the updated source checkout. For a source checkout, `dev-setup.sh` installs a local development environment. Users upgrading from 0.5.x can find the recognition and lookup API changes in the migration guide. [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.1/docs/migration-1.0.md)
+To install the same version from Git, run
+
+```sh
+python -m pip install 'daylily-carrier-tracking @ git+https://github.com/Daylily-Informatics/daylily-carrier-tracking.git@1.0.2'
+```
+
+For a source checkout, `dev-setup.sh` installs a local development environment. Users upgrading from 0.5.x can find the recognition and lookup API changes in the migration guide. [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.2/docs/migration-1.0.md)
 
 ## Recognize a label
 
@@ -85,4 +85,4 @@ The setup command asks for the app credentials and explicit OAuth and Track URLs
 | `tday completion bash` or `tday completion zsh` | Print a shell completion script. |
 | `tday test` | Invoke the unit-test runner from a checkout containing the repository tests. |
 
-For Python return types, carrier IDs and profile diagnostics, see the [Python API](REQUIREMENTS.md) and [diagnostic examples](docs/doctor-examples.md).
+The reference covers Python return types and carrier IDs. The diagnostic guide explains profile checks and exit codes. [Python API](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.2/REQUIREMENTS.md) · [Diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.2/docs/doctor-examples.md)

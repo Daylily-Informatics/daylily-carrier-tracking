@@ -1,6 +1,6 @@
 # Diagnose a carrier profile with tday
 
-`tday doctor --json` emits report version 2 in the `1.0.1` Git release and `1.0.0` PyPI package. The older 0.5.x CLI emitted version 1. [Current CLI](../daylily_carrier_tracking/cli.py) · [0.5.x diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/0bb2e634ecd32d3bf1a659b4572ac876c2d01e00/docs/doctor-examples.md)
+`tday doctor --json` in package `1.0.2` emits report version 2 and supports UPS profile diagnostics. The older 0.5.x CLI emitted report version 1. [Current CLI](../daylily_carrier_tracking/cli.py) · [0.5.x diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/0bb2e634ecd32d3bf1a659b4572ac876c2d01e00/docs/doctor-examples.md)
 
 ## Identify a label offline
 
@@ -9,7 +9,7 @@ tday recognize 1Z5R89390357567127 --pretty
 tday doctor --tracking-number 1Z5R89390357567127 --no-network --json
 ```
 
-The first command reports an identified UPS candidate and exits 0. In the updated checkout the second selects UPS and inspects the local profile, exiting 0 for a usable profile or 2 for missing configuration. Both commands stay offline. For an ambiguous or unknown label, doctor leaves the effective carrier unset.
+The first command reports an identified UPS candidate and exits 0. The second selects UPS and inspects the local profile, exiting 0 for a usable profile or 2 for missing configuration. Both commands stay offline. For an ambiguous or unknown label, doctor leaves the effective carrier unset.
 
 ## Inspect a configured profile
 
