@@ -1,4 +1,4 @@
-"""Offline carrier recognition and optional FedEx lookup."""
+"""Offline carrier recognition and optional FedEx and UPS tracking."""
 
 from .fedex_tracker import (
     FedexConfigurationError,
@@ -9,6 +9,7 @@ from .fedex_tracker import (
 )
 from .recognition import CarrierCandidate, RecognitionResult, recognize_tracking_number
 from .unified_tracker import UnifiedTracker
+from .ups_tracker import UpsConfigurationError, UpsLookupError, UpsTracker
 
 __all__ = [
     "CarrierCandidate",
@@ -18,6 +19,9 @@ __all__ = [
     "FedexTracker",
     "FedexConfigurationError",
     "FedexLookupError",
+    "UpsTracker",
+    "UpsConfigurationError",
+    "UpsLookupError",
     "default_ops_meta",
     "normalize_fedex_track_ops_meta",
 ]

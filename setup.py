@@ -10,7 +10,7 @@ LONG_DESCRIPTION = (HERE / "README.md").read_text(encoding="utf-8")
 setup(
     name="daylily_carrier_tracking",
     use_scm_version=True,
-    description="Offline multi-carrier tracking number recognition and live FedEx tracking",
+    description="Offline carrier recognition and live FedEx and UPS tracking",
     long_description=LONG_DESCRIPTION,
     long_description_content_type="text/markdown",
     url="https://github.com/Daylily-Informatics/daylily-carrier-tracking",

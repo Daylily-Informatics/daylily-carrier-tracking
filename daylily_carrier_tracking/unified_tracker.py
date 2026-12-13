@@ -4,6 +4,7 @@ from typing import Any
 
 from .fedex_tracker import FedexConfigurationError, FedexLookupError, FedexTracker
 from .recognition import recognize_tracking_number
+from .ups_tracker import UpsConfigurationError, UpsLookupError, UpsTracker
 
 
 class UnifiedTracker:
@@ -16,12 +17,19 @@ class UnifiedTracker:
         fedex_config: dict[str, Any] | None = None,
         *,
         fedex_enabled: bool | None = None,
+        ups_config: dict[str, Any] | None = None,
+        ups_enabled: bool | None = None,
+        ups_config_proj_env: str = "prod",
     ):
         self._fedex_config_proj_name = fedex_config_proj_name
         self._fedex_config_proj_env = fedex_config_proj_env
         self._fedex_config = fedex_config
         self._fedex_enabled = (fedex_config is not None) if fedex_enabled is None else fedex_enabled
         self._fedex: FedexTracker | None = None
+        self._ups_config = ups_config
+        self._ups_enabled = (ups_config is not None) if ups_enabled is None else ups_enabled
+        self._ups_env = ups_config_proj_env
+        self._ups: UpsTracker | None = None
 
     def _get_fedex(self) -> FedexTracker:
         if self._fedex is None:
@@ -79,18 +87,27 @@ class UnifiedTracker:
         candidate = next((match for match in recognition.candidates if match.carrier_id == selected), None)
         if candidate and candidate.tracking_number is not None:
             query = candidate.tracking_number
-        if selected != "fedex":
+        if selected not in {"fedex", "ups"}:
             return skipped("lookup_unsupported", "Live lookup is unavailable for this carrier.")
-        if not self._fedex_enabled:
-            return skipped("lookup_disabled", "FedEx lookup is disabled.")
+        provider = "UPS" if selected == "ups" else "FedEx"
+        enabled = self._ups_enabled if selected == "ups" else self._fedex_enabled
+        if not enabled:
+            return skipped("lookup_disabled", f"{provider} lookup is disabled.")
         if automatic and candidate and candidate.tracking_number is None:
-            return skipped("query_number_unavailable", "The label does not identify a FedEx query number.")
+            return skipped("query_number_unavailable", f"The label does not identify a {provider} query number.")
 
         try:
-            result = self._get_fedex().track(query, include_raw=include_raw, api_preference=api_preference)
-        except FedexConfigurationError as exc:
+            if selected == "ups":
+                if api_preference != "track":
+                    return skipped("lookup_unsupported", "UPS tracking uses the Track endpoint.")
+                if self._ups is None:
+                    self._ups = UpsTracker(self._ups_config, config_proj_env=self._ups_env)
+                result = self._ups.track(query, include_raw=include_raw)
+            else:
+                result = self._get_fedex().track(query, include_raw=include_raw, api_preference=api_preference)
+        except (FedexConfigurationError, UpsConfigurationError) as exc:
             return skipped("configuration_error", str(exc))
-        except FedexLookupError as exc:
+        except (FedexLookupError, UpsLookupError) as exc:
             return {
                 "status": "failed",
                 "carrier": selected,
@@ -98,7 +115,7 @@ class UnifiedTracker:
                 "reason": exc.reason,
                 "message": str(exc),
             }
-        return {**result, "status": "succeeded", "reason": None, "message": "FedEx tracking retrieved."}
+        return {**result, "status": "succeeded", "reason": None, "message": f"{provider} tracking retrieved."}
 
     def track_ops_meta(self, scan: str, carrier: str = "auto", *, api_preference: str = "track") -> dict[str, Any]:
         """Return the lookup outcome and, when successful, normalized metadata."""

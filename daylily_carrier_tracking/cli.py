@@ -10,10 +10,13 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import yaml
+
 from daylily_carrier_tracking.config import config_path, load_yaml_mapping, write_yaml_mapping
 from daylily_carrier_tracking.fedex_tracker import FedexTracker
 from daylily_carrier_tracking.recognition import recognize_tracking_number
 from daylily_carrier_tracking.unified_tracker import UnifiedTracker
+from daylily_carrier_tracking.ups_tracker import UpsConfigurationError, UpsTracker
 
 
 def _print_json(obj: Dict[str, Any], pretty: bool) -> None:
@@ -108,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Use argparse's program name for the console script and checkout wrapper.
     p = argparse.ArgumentParser(
         description=(
-            "Recognize shipment tracking barcodes offline and look up FedEx shipments."
+            "Recognize shipment tracking barcodes offline and look up FedEx or UPS shipments."
         ),
     )
 
@@ -180,6 +183,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Carrier ID selected by the operator, or auto to use a unique match (default)",
     )
     track.add_argument("--no-raw", action="store_true", help="Omit raw carrier payload from JSON output")
+    track.add_argument("--env", default="prod", help="Carrier profile environment (default: prod)")
+    track.add_argument("--config-path", help="Use a YAML profile with an explicit --carrier fedex or ups")
     track.add_argument(
         "--api-preference",
         default="track",
@@ -216,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument(
         "--tracking-number",
         default=None,
-        help="Optional: also perform a live track call (FedEx only).",
+        help="Optional: look up this shipment with the selected live carrier.",
     )
     doctor.add_argument(
         "--json",
@@ -298,7 +303,7 @@ def _doctor_one(
         },
         "network": {
             "requested": not bool(no_network),
-            "implemented": carrier_effective == "fedex",
+            "implemented": carrier_effective in {"fedex", "ups"},
             "note": None,
             "oauth": None,
             "track": None,
@@ -335,7 +340,7 @@ def _doctor_one(
         _human(_warn(report["error"], color))
         return report, 2
 
-    if carrier_effective not in {"fedex", "ups", "usps"} or (carrier_requested == "auto" and carrier_effective != "fedex"):
+    if carrier_effective not in {"fedex", "ups", "usps"} or (carrier_requested == "auto" and carrier_effective == "usps"):
         report["network"]["note"] = "This carrier has no live lookup provider."
         _human(_warn(report["network"]["note"], color))
         return report, 2
@@ -403,7 +408,22 @@ def _doctor_one(
             return report, 2
         report["config"]["valid"] = True
 
-    elif carrier_effective in {"ups", "usps"}:
+    elif carrier_effective == "ups":
+        required = ["client_id", "client_secret", "oauth_url", "track_url"]
+        report["config"]["required"] = required
+        report["config"]["presence"] = {key: "present" if cfg.get(key) else "missing" for key in required}
+        try:
+            UpsTracker(config=cfg)
+        except UpsConfigurationError as exc:
+            report["config"]["valid"] = False
+            report["error"] = str(exc)
+            _human(_err(str(exc), color))
+            return report, 2
+        report["config"]["valid"] = True
+        if no_network or tn is None:
+            report["network"]["note"] = "Local profile only. Supply a tracking number to request UPS status."
+            return report, 0
+    elif carrier_effective == "usps":
         report["config"]["required"] = ["client_id", "client_secret"]
         report["config"]["presence"] = {
             "client_id": _present_len("client_id"),
@@ -420,7 +440,7 @@ def _doctor_one(
         _human(_err("ERROR: Unhandled carrier", color))
         return report, 2
 
-    if carrier_effective != "fedex":
+    if carrier_effective not in {"fedex", "ups"}:
         return report, final_rc
     if no_network:
         report["network"]["note"] = "skipped per --no-network"
@@ -428,14 +448,14 @@ def _doctor_one(
         return report, 0
 
     if tn is not None:
-        tracker = UnifiedTracker(fedex_config=cfg)
+        tracker = UnifiedTracker(ups_config=cfg) if carrier_effective == "ups" else UnifiedTracker(fedex_config=cfg)
         outcome = tracker.track(tn, carrier=carrier_requested, include_raw=False)
         ok = outcome["status"] == "succeeded"
         report["network"]["track"] = {"ok": ok, "response": outcome}
         if ok:
             report["tracking"]["normalized"] = outcome["ops_meta"]
             report["network"]["oauth"] = {"ok": True}
-            _human(_ok("FedEx tracking succeeded.", color))
+            _human(_ok(outcome["message"], color))
             return report, 0
         _human(_err(outcome["message"], color))
         if outcome["status"] == "not_attempted":
@@ -573,10 +593,13 @@ def _cmd_test(args: argparse.Namespace) -> int:
     return rc
 
 
-def _cmd_configure_fedex(args: argparse.Namespace) -> int:
+def _cmd_configure_live(args: argparse.Namespace) -> int:
     color = _color_enabled(bool(getattr(args, "no_color", False)))
     env = str(args.env)
-    path = Path(args.path) if args.path else _default_config_path("fedex", env)
+    ups = args.carrier == "ups"
+    provider = "UPS" if ups else "FedEx"
+    path = Path(args.path).expanduser() if args.path else _default_config_path(args.carrier, env)
+    bak = None
 
     if path.exists():
         if not path.is_file():
@@ -593,26 +616,39 @@ def _cmd_configure_fedex(args: argparse.Namespace) -> int:
         while bak.exists():
             bak = Path(str(path) + f".bak.{ts}.{i}")
             i += 1
-        path.replace(bak)
-        _eprint(_note(f"Backed up existing config to: {bak}", color))
-
-    _eprint(_note("FedEx credential setup (writes YAML config)", color))
+    _eprint(_note(f"{provider} credential setup (writes YAML config)", color))
     client_id = _prompt("client_id", required=True)
     client_secret = _prompt("client_secret", secret=True, required=True)
-    oauth_url = _prompt("oauth_url", default="https://apis.fedex.com/oauth/token", required=True)
-    track_url = _prompt("track_url", default="https://apis.fedex.com/track/v1/trackingnumbers", required=True)
-    ship_track_url = _prompt("ship_track_url (optional)", default="", required=False)
+    oauth_url = _prompt("oauth_url", default="https://onlinetools.ups.com/security/v1/oauth/token" if ups
+                        else "https://apis.fedex.com/oauth/token", required=True)
+    track_url = _prompt("track_url", default="https://onlinetools.ups.com/api/track/v1/details" if ups
+                        else "https://apis.fedex.com/track/v1/trackingnumbers", required=True)
 
     cfg: Dict[str, Any] = {
         "client_id": client_id,
         "client_secret": client_secret,
         "oauth_url": oauth_url,
         "track_url": track_url or None,
-        "ship_track_url": ship_track_url or None,
     }
-
+    if ups:
+        try:
+            UpsTracker(config=cfg)
+        except UpsConfigurationError as exc:
+            _eprint(_err(str(exc), color))
+            return 2
+    else:
+        cfg["ship_track_url"] = _prompt("ship_track_url (optional)", default="", required=False) or None
+    if bak is not None:
+        # Preserve the old private file until the new one is ready to write.
+        os.link(path, bak)
+        _eprint(_note(f"Backed up existing config to: {bak}", color))
+    elif path.exists():
+        _eprint(_err("A profile was created during setup. Run configure again to review it.", color))
+        return 2
     write_yaml_mapping(path, cfg)
     _eprint(_ok(f"Wrote: {path}", color))
+    if ups:
+        return 0
 
     if args.skip_validate:
         _eprint(_warn("Skipping live validation (per --skip-validate).", color))
@@ -632,9 +668,9 @@ def _cmd_configure_fedex(args: argparse.Namespace) -> int:
 def _cmd_configure(args: argparse.Namespace) -> int:
     carrier = str(args.carrier).lower()
     color = _color_enabled(bool(getattr(args, "no_color", False)))
-    if carrier == "fedex":
-        return _cmd_configure_fedex(args)
-    if carrier in {"ups", "usps"}:
+    if carrier in {"fedex", "ups"}:
+        return _cmd_configure_live(args)
+    if carrier == "usps":
         path = Path(args.path) if args.path else _default_config_path(carrier, str(args.env))
         _eprint(_warn(f"{carrier.upper()} configuration is scaffolded but validation is not implemented yet.", color))
         _eprint(_note(f"Creating placeholder config at: {path}", color))
@@ -650,7 +686,20 @@ def _cmd_configure(args: argparse.Namespace) -> int:
 
 def _cmd_track(args: argparse.Namespace) -> int:
     color = _color_enabled(bool(getattr(args, "no_color", False)))
-    outcome = UnifiedTracker(fedex_enabled=True).track(
+    profiles = {}
+    if args.config_path:
+        carrier = args.carrier.lower().strip()
+        if carrier not in {"ups", "fedex"}:
+            _eprint(_err("A profile override requires --carrier ups or --carrier fedex.", color))
+            return 2
+        try:
+            profiles[carrier + "_config"] = load_yaml_mapping(Path(args.config_path).expanduser())
+        except (OSError, ValueError, yaml.YAMLError):
+            _print_json({"status": "not_attempted", "carrier": carrier, "tracking_number": args.tracking_number,
+                         "reason": "configuration_error", "message": "The selected profile could not be loaded."}, pretty=args.pretty)
+            return 2
+    outcome = UnifiedTracker(fedex_enabled=True, ups_enabled=True, fedex_config_proj_env=args.env,
+                             ups_config_proj_env=args.env, **profiles).track(
         args.tracking_number,
         carrier=args.carrier,
         include_raw=not args.no_raw,
