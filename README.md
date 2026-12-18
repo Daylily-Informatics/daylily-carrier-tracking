@@ -4,21 +4,21 @@ Daylily Carrier Tracking recognizes shipping labels locally and retrieves live s
 
 ## Install
 
-Use Python 3.10 or later. Version `1.0.2` adds the UPS Track API to the Python library and the `tday` CLI. Live UPS requests require an app with UPS tracking access. [PyPI release](https://pypi.org/project/daylily-carrier-tracking/1.0.2/) · [Tagged source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.2)
+Use Python 3.10 or later. Version `1.0.3` preserves UPS status codes when there is no status text and reports the latest scan even when UPS supplies only local times. Live UPS requests require an app with UPS tracking access. [PyPI release](https://pypi.org/project/daylily-carrier-tracking/1.0.3/) · [Tagged source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.3)
 
 To install from PyPI, run
 
 ```sh
-python -m pip install 'daylily-carrier-tracking==1.0.2'
+python -m pip install 'daylily-carrier-tracking==1.0.3'
 ```
 
 To install the same version from Git, run
 
 ```sh
-python -m pip install 'daylily-carrier-tracking @ git+https://github.com/Daylily-Informatics/daylily-carrier-tracking.git@1.0.2'
+python -m pip install 'daylily-carrier-tracking @ git+https://github.com/Daylily-Informatics/daylily-carrier-tracking.git@1.0.3'
 ```
 
-For a source checkout, `dev-setup.sh` installs a local development environment. Users upgrading from 0.5.x can find the recognition and lookup API changes in the migration guide. [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.2/docs/migration-1.0.md)
+For a source checkout, `dev-setup.sh` installs a local development environment. Users upgrading from 0.5.x can find the recognition and lookup API changes in the migration guide. [Migration from 0.5.1](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.3/docs/migration-1.0.md)
 
 ## Recognize a label
 
@@ -83,6 +83,6 @@ The setup command asks for the app credentials and explicit OAuth and Track URLs
 | `tday configure fedex --env prod` | Configure the FedEx profile. `configure ups` writes a private UPS profile. `configure usps` writes a template and exits 2. |
 | `tday doctor --tracking-number SCAN --no-network --json` | Report the carrier selection and applicable local configuration. |
 | `tday completion bash` or `tday completion zsh` | Print a shell completion script. |
-| `tday test` | Invoke the unit-test runner from a checkout containing the repository tests. |
+| `tday test` | Run the tests in a source checkout. Use `tday test --test-ups` for the offline UPS cases. |
 
-The reference covers Python return types and carrier IDs. The diagnostic guide explains profile checks and exit codes. [Python API](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.2/REQUIREMENTS.md) · [Diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.2/docs/doctor-examples.md)
+The reference covers Python return types and carrier IDs. The diagnostic guide explains profile checks and exit codes. [Python API](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.3/REQUIREMENTS.md) · [Diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/1.0.3/docs/doctor-examples.md)

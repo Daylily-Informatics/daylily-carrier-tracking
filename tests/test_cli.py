@@ -328,8 +328,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue())["status"], "not_attempted")
 
     def test_unified_tracker_does_not_require_fedex_config_for_ups(self):
-        # Regression: UnifiedTracker should not eagerly construct FedexTracker
-        # when calling track() for an unimplemented carrier.
+        # A disabled UPS lookup should not construct the FedEx client.
         from daylily_carrier_tracking.unified_tracker import UnifiedTracker
 
         with patch("daylily_carrier_tracking.unified_tracker.FedexTracker", autospec=True) as FT:

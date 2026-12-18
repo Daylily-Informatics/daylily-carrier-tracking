@@ -1,6 +1,6 @@
 # Python API and carrier coverage
 
-Version `1.0.2` exposes offline label recognition and the FedEx and UPS clients through `daylily_carrier_tracking`. Use Python 3.10 or later. The quickstart covers installation from PyPI or the Git tag. [Quickstart](README.md#install) · [Migration from 0.5.1](docs/migration-1.0.md)
+Version `1.0.3` exposes offline label recognition and the FedEx and UPS clients through `daylily_carrier_tracking`. Use Python 3.10 or later. The quickstart covers installation from PyPI or the Git tag. [Quickstart](README.md#install) · [Migration from 0.5.1](docs/migration-1.0.md)
 
 ## Offline recognition
 
@@ -76,6 +76,10 @@ Each outcome carries `status`, `reason`, `message`, `carrier` and `tracking_numb
 Pass `ups_config=profile` or opt into the named UPS profile with `ups_enabled=True`. Set `ups_enabled=False` to keep that provider offline. The profile requires `client_id`, `client_secret`, `oauth_url` and `track_url`. Use the complete OAuth token URL and the Track details URL ending in `/track/v1/details`. `UpsTracker(config=profile)` uses those same fields directly.
 
 `track()` returns matched Package `observations`, the existing `ops_meta` summary and `source`. Returned fields can include status, activities and their reported times, service, account relationships, references, the delivery recipient and delivery estimates. A date-only delivery keeps date precision. A local delivery time without a zone stays local. UPS returns additional details according to its rights for the individual shipment. A missing account relationship does not identify who bought the label. The optional `raw` result is scoped to the matched package and omits proof file contents.
+
+When UPS supplies only `currentStatus.statusCode`, both `observations.delivery_status` and `ops_meta.Delivery_Status` preserve that code as text, including leading zeros. A description takes priority when available. The full current status remains in `observations.status_detail`. A status code alone does not establish an actual delivery date.
+
+When UPS supplies activities without a current status, `observations.last_scan_status` reports the description of the first activity in the [newest-first UPS activity list](https://github.com/UPS-API/api-documentation/blob/main/Tracking.yaml#L354-L358). If that scan has no description, the field stays absent. Local scan times do not establish a UTC timestamp. The [UPS Tracking Success example](https://www.postman.com/ups-api/ups-apis/documentation/e3460dm/ups-tracking?entity=request-29542085-f1d43cc0-02ac-4f8e-8de8-ed55c9b014e7) illustrates this distinction for `1Z1442YY7229014688`. The UPS test environment requires OAuth credentials.
 
 For a deliberate staff request, `UpsTracker(config=profile).delivery_proof(number, kind)` returns bytes for `signature`, `photo` or `document` when supplied by UPS. The application determines whether the provider permits storing that file. Direct callers may catch `UpsConfigurationError` or `UpsLookupError`. UPS can return `access_denied`, `rate_limited`, `identity_conflict`, `invalid_tracking_number` or `proof_unavailable` in addition to the common provider errors. [UPS Track API](https://github.com/UPS-API/api-documentation/blob/main/Tracking.yaml)
 

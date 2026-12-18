@@ -161,21 +161,17 @@ def _facts(shipment: dict, package: dict) -> dict:
         facts["carrier_delivery_date"] = actual_day
         facts["date_precision"]["carrier_delivery_date"] = "date"
     status_text = current.get("description") or current.get("simplifiedTextDescription") or package.get("statusDescription")
-    if status_text:
-        facts["delivery_status"] = status_text
-    elif current.get("code") or package.get("statusCode"):
-        facts["delivery_status"] = current.get("code") or package["statusCode"]
-    else:
-        # Some UPS products return scans without a distinct currentStatus.
-        # Only attribute a most recent scan when the supplied times establish it.
-        scans = [item for item in facts["activities"] if item["status"].get("description")]
-        if len(scans) == 1:
-            facts["last_scan_status"] = scans[0]["status"]["description"]
-        elif scans and all(item["utc"] for item in scans):
-            latest = max(item["utc"] for item in scans)
-            descriptions = {item["status"]["description"] for item in scans if item["utc"] == latest}
-            if len(descriptions) == 1:
-                facts["last_scan_status"] = descriptions.pop()
+    # UPS may supply only the detail statusCode inside currentStatus.
+    # Keep it as a string: a code alone does not imply a delivery time.
+    status_code = current.get("code") or package.get("statusCode") or current.get("statusCode")
+    if status_text or status_code:
+        facts["delivery_status"] = status_text or status_code
+    elif facts["activities"]:
+        # Track v1 orders activities newest first, including scans without GMT.
+        # Keep that observation separate from a carrier-reported current status.
+        latest = facts["activities"][0]["status"].get("description")
+        if isinstance(latest, str) and latest.strip():
+            facts["last_scan_status"] = latest.strip()
     if not facts.get("delivery_status") and not any(item["status"] for item in facts["activities"]) and not facts.get("carrier_delivery_date"):
         raise UpsLookupError("invalid_response", "UPS returned a package without tracking observations.")
     return {k: v for k, v in facts.items() if v is not None and v != [] and v != {}}

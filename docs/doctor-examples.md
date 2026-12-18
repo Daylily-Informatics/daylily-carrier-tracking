@@ -1,6 +1,6 @@
 # Diagnose a carrier profile with tday
 
-`tday doctor --json` in package `1.0.2` emits report version 2 and supports UPS profile diagnostics. The older 0.5.x CLI emitted report version 1. [Current CLI](../daylily_carrier_tracking/cli.py) · [0.5.x diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/0bb2e634ecd32d3bf1a659b4572ac876c2d01e00/docs/doctor-examples.md)
+`tday doctor --json` in package `1.0.3` emits report version 2 and supports UPS profile diagnostics. The older 0.5.x CLI emitted report version 1. [Current CLI](../daylily_carrier_tracking/cli.py) · [0.5.x diagnostic examples](https://github.com/Daylily-Informatics/daylily-carrier-tracking/blob/0bb2e634ecd32d3bf1a659b4572ac876c2d01e00/docs/doctor-examples.md)
 
 ## Identify a label offline
 
