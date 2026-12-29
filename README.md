@@ -2,6 +2,8 @@
 
 Daylily Carrier Tracking recognizes shipping labels locally and retrieves live shipment details from configured FedEx and UPS accounts. Its Python API and `tday` CLI use the same recognition and lookup logic. The catalog covers 17 named carriers and the international S10 postal format.
 
+For receiving applications, see [From a scanned label to a shipment observation](docs/dayhoff-guide.md). It covers operator choices, query numbers and the different provider settings used by Python and the CLI.
+
 ## Install
 
 Use Python 3.10 or later. Version `1.0.2` adds the UPS Track API to the Python library and the `tday` CLI. Live UPS requests require an app with UPS tracking access. [PyPI release](https://pypi.org/project/daylily-carrier-tracking/1.0.2/) · [Tagged source](https://github.com/Daylily-Informatics/daylily-carrier-tracking/tree/1.0.2)
