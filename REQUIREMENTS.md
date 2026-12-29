@@ -59,9 +59,9 @@ tracker.track(scan, carrier="auto", include_raw=True, *, api_preference="track")
 tracker.track_ops_meta(scan, carrier="auto", *, api_preference="track")
 ```
 
-A default instance has live access disabled. Passing a configuration mapping enables FedEx; an explicit `fedex_enabled=False` overrides that choice. To opt into the configured project/environment file, pass `fedex_enabled=True`. The profile is loaded lazily when a FedEx lookup is applicable.
+A default instance has live access disabled. Each provider has its own switch. Passing `fedex_config` enables FedEx and passing `ups_config` enables UPS. Explicit `fedex_enabled` and `ups_enabled` settings take precedence over those mappings. Setting either switch to `True` without a mapping selects that provider’s project profile when needed. The [receiving guide](docs/dayhoff-guide.md) compares these settings with the CLI.
 
-Use `carrier="auto"` for an identified candidate, `carrier="unknown"` to retain an unknown selection, or pass a carrier ID to honor an operator’s choice. For a recognized label the selected carrier's decoded query number is used when available. A manual FedEx choice on an otherwise unknown scan can use the supplied tracking number. Caller input errors such as a non-string scan, invalid carrier argument or unsupported endpoint selection are programming errors.
+Use `carrier="auto"` for an identified candidate, `carrier="unknown"` to retain an unknown selection, or pass a carrier ID to honor an operator’s choice. For a recognized label the selected carrier's decoded query number is used when available. Manual FedEx and UPS selections can use the supplied tracking number for an otherwise unknown scan. A non-string scan raises `TypeError`. A non-string or blank carrier raises `ValueError`. With UPS enabled, a request for the Ship endpoint returns `not_attempted` with reason `lookup_unsupported`.
 
 | Outcome | Contents and interpretation |
 | --- | --- |
